@@ -1,0 +1,33 @@
+# Added on top of docker-compose.yml on a server: HTTPS through Caddy, and nothing else open to the internet.
+# Turned on by the COMPOSE_FILE line in .env. See docs/deploy.md.
+services:
+  app:
+    ports: !reset []
+    environment:
+      SECURE_COOKIES: "true"
+      TRUST_PROXY: "true"
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:?Add a line DOMAIN=crm.example.com to .env with your own address}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [public]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+
+volumes:
+  caddy_data:
+  caddy_config:

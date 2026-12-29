@@ -1,0 +1,45 @@
+{
+  "name": "threadwell",
+  "version": "0.4.1",
+  "private": true,
+  "description": "A self-hosted, open-source CRM core: records, custom fields, links, pipelines and full history.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node --watch server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "node server/index.ts",
+    "migrate": "node server/migrate.ts",
+    "seed": "node server/seed.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "test:e2e": "node test/e2e/smoke.ts",
+    "test:screens": "node test/e2e/screens.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/static": "^11.0.0",
+    "csv-parse": "^7.0.3",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

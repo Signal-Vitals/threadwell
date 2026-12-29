@@ -1,0 +1,84 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: commonbook
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and fill in both passwords first}
+      POSTGRES_DB: commonbook
+    volumes:
+      - data:/var/lib/postgresql/data
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commonbook"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+
+  # Sets up or upgrades the database, then stops. The only part of the app that gets the database owner's password.
+  migrate:
+    build: .
+    image: threadwell-app
+    command: ["node", "server/migrate.ts"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: commonbook
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: commonbook
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Add a line APP_DB_PASSWORD=... to .env with a new long random password}
+    networks: [private]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  app:
+    # Built by migrate above, so there is nothing to download.
+    image: threadwell-app
+    pull_policy: never
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: db
+      PGUSER: commonbook_app
+      PGPASSWORD: ${APP_DB_PASSWORD}
+      PGDATABASE: commonbook
+      RUN_MIGRATIONS: "false"
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      SETUP_CODE: ${SETUP_CODE:-}
+    # Reachable from this computer only. Never remove 127.0.0.1 on a server: Docker's ports skip the ufw firewall.
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    networks: [private, public]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+    restart: unless-stopped
+    # If someone ever broke into the app, these leave them little to work with.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 200
+    logging: *logging
+
+networks:
+  # No way in or out to the internet. Only the containers above can reach the database.
+  private:
+    internal: true
+  public:
+
+volumes:
+  data:

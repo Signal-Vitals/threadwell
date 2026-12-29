@@ -1,0 +1,9 @@
+# Caddy gets and renews the HTTPS certificate by itself, sends http visitors to https,
+# and replaces any X-Forwarded-For a visitor makes up with their real address.
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 16MB
+	}
+	reverse_proxy app:3000
+}
