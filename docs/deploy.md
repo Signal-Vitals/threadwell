@@ -1,6 +1,6 @@
 # Put it on your own server
 
-For a fresh server running Ubuntu 24.04 with at least 2 GB of memory. Commands go in the server's terminal, one block at a time.
+For a fresh server running Ubuntu 24.04 with at least 2 GB of memory. If the server already runs something else, use [deploy-shared.md](deploy-shared.md). Commands go in the server's terminal, one block at a time.
 
 ## 1. Point your address at the server
 
@@ -37,13 +37,13 @@ Follow "Install using the apt repository" at <https://docs.docker.com/engine/ins
 From PowerShell, in the folder that holds the zip file:
 
 ```powershell
-scp threadwell-0.4.1.zip root@SERVER_IP:/opt/
+scp threadwell-0.4.2.zip root@SERVER_IP:/opt/
 ```
 
 Then on the server:
 
 ```sh
-cd /opt && unzip threadwell-0.4.1.zip && cd threadwell
+cd /opt && unzip threadwell-0.4.2.zip && cd threadwell
 ```
 
 ## 5. Fill in the settings

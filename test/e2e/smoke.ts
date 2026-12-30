@@ -173,6 +173,37 @@ try {
   await page.getByLabel('First password').fill('another password');
   await click('Save');
   await page.getByRole('rowheader', { name: 'Robin' }).waitFor();
+  await page.getByLabel('Add a team').fill('Nroth');
+  await click('Add team');
+  await click('Edit team Nroth');
+  await page.getByLabel('Name', { exact: true }).fill('North');
+  await click('Save');
+  await page.getByRole('rowheader', { name: 'North' }).waitFor();
+  await click('Edit Robin');
+  await page.getByLabel('Team', { exact: true }).selectOption({ label: 'North' });
+  await click('Save');
+  await page.getByRole('row', { name: /^North Robin/ }).waitFor();
+  await shot('15-teams');
+  await click('Remove team North');
+  await page.getByText('No longer in a team after this: Robin').waitFor();
+  await shot('16-remove-team');
+  await click('Cancel');
+  await page.getByRole('row', { name: /^North Robin/ }).waitFor();
+  // The Member role edits "Their team's", so removing the team takes something away and the dialog says so.
+  for (const role of ['Member', 'Read only']) {
+    await click('Edit Robin');
+    await page.getByLabel('Role', { exact: true }).selectOption({ label: role });
+    await click('Save');
+    await page.getByRole('row', { name: new RegExp(`^Robin .*${role}`) }).waitFor();
+    await click('Remove team North');
+    assert.equal(await page.getByRole('alert').getByText('Some access will be lost: Robin.').count(), role === 'Member' ? 1 : 0);
+    if (role === 'Member') await shot('17-remove-team-access');
+    await click('Cancel');
+  }
+  await click('Remove team North');
+  await click('Remove team');
+  await page.getByRole('rowheader', { name: 'North' }).waitFor({ state: 'detached' });
+  await page.getByRole('rowheader', { name: 'Robin' }).waitFor();
   await page.getByRole('link', { name: 'Roles' }).click();
   await click('Edit Member');
   await shot('08-role');

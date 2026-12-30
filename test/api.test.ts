@@ -215,6 +215,70 @@ test('roles limit what people see, change and link to', async () => {
   assert.deepEqual((await solo.client.ok('GET', '/records/contact?search=Scoped')).rows[0].primary, []);
 });
 
+test('a team can be renamed and removed, which only ever narrows what its people reach', async () => {
+  const find = async (name: string) => (await admin.ok('GET', '/meta')).teams.find((t: any) => t.name === name);
+  await admin.ok('POST', '/settings/teams', { name: 'South' });
+  await admin.ok('POST', '/settings/teams', { name: 'West' });
+  const south = (await find('South')).id;
+  const west = (await find('West')).id;
+  const scope = { view: 'team', edit: 'team', delete: 'team', create: true, unassigned: false };
+  await admin.ok('POST', '/settings/roles', { name: 'Southerner', permissions: { contact: scope } });
+  meta = await admin.ok('GET', '/meta');
+  const uma = await addUser('Uma', roleId('Southerner'), south);
+  const vic = await addUser('Vic', roleId('Southerner'), south);
+  const wes = await addUser('Wes', roleId('Southerner'), west);
+  const umas = await uma.client.create('contact', { first_name: 'Teamed', last_name: 'A' });
+  const vics = await vic.client.create('contact', { first_name: 'Teamed', last_name: 'B' });
+  const wess = await wes.client.create('contact', { first_name: 'Teamed', last_name: 'C' });
+  await admin.create('contact', { first_name: 'Teamed', last_name: 'D' }, { ownerId: null });
+  const seen = async (client: Client) => (await client.ok('GET', '/records/contact?search=Teamed&sort=_name')).rows.map((r: any) => r.id);
+
+  for (const client of [uma.client, other]) {
+    const refused = client === other ? 404 : 403;
+    assert.equal((await client.call('PATCH', `/settings/teams/${south}`, { name: 'Mine' })).status, refused);
+    assert.equal((await client.call('DELETE', `/settings/teams/${south}`)).status, refused);
+  }
+  assert.equal((await new Client().call('DELETE', `/settings/teams/${south}`)).status, 401);
+  assert.equal((await admin.call('DELETE', `/settings/teams/${south}`, undefined, { origin: 'https://evil.test' })).status, 403);
+
+  assert.equal((await admin.call('PATCH', `/settings/teams/${south}`, { name: 'West' })).status, 409);
+  assert.equal((await admin.call('PATCH', `/settings/teams/${south}`, { name: '  ' })).status, 400);
+  assert.equal((await admin.call('PATCH', '/settings/teams/nope', { name: 'X' })).status, 404);
+  await admin.ok('PATCH', `/settings/teams/${south}`, { name: ' Deep South ' });
+  assert.equal((await find('Deep South')).id, south);
+  assert.deepEqual(await seen(uma.client), [umas, vics]);
+
+  await admin.ok('DELETE', `/settings/teams/${south}`);
+  assert.equal(await find('Deep South'), undefined);
+  assert.equal((await admin.call('DELETE', `/settings/teams/${south}`)).status, 404);
+  assert.deepEqual(await seen(uma.client), [umas]);
+  assert.deepEqual(await seen(vic.client), [vics]);
+  assert.deepEqual(await seen(wes.client), [wess]);
+  assert.equal((await uma.client.call('GET', `/records/contact/${vics}`)).status, 404);
+  assert.equal((await seen(admin)).length, 4, 'no records are deleted');
+  const people = (await admin.ok('GET', '/meta')).users;
+  for (const { id } of [uma, vic]) assert.deepEqual([people.find((u: any) => u.id === id).team_id, people.find((u: any) => u.id === id).active], [null, true]);
+  assert.equal(people.find((u: any) => u.id === wes.id).team_id, west);
+  assert.equal((await admin.call('PATCH', `/settings/users/${uma.id}`, { teamId: south })).status, 400);
+});
+
+test('removing a team while people are joining it never fails or leaves anyone in it', async () => {
+  for (let i = 0; i < 5; i++) {
+    await admin.ok('POST', '/settings/teams', { name: `Race ${i}` });
+    meta = await admin.ok('GET', '/meta');
+    const team = meta.teams.find((t: any) => t.name === `Race ${i}`).id;
+    const user = meta.users.find((u: any) => u.name === 'Uma').id;
+    const results = await Promise.all([
+      admin.call('PATCH', `/settings/users/${user}`, { teamId: team }),
+      admin.call('DELETE', `/settings/teams/${team}`),
+      admin.call('POST', '/settings/users', { name: `Racer ${i}`, email: `racer${i}@acme.test`, password, roleId: roleId('Member'), teamId: team }),
+    ]);
+    assert.equal(results[1].status, 200);
+    for (const { status } of results) assert.ok([200, 400].includes(status), `unexpected ${status}`);
+    assert.ok((await admin.ok('GET', '/meta')).users.every((u: any) => u.team_id !== team));
+  }
+});
+
 test('accounts cannot reach each other, even when the query forgets to check', async () => {
   const id = await admin.create('contact', { first_name: 'Private' });
   assert.equal((await other.call('GET', `/records/contact/${id}`)).status, 404);

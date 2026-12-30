@@ -118,9 +118,14 @@ export async function savePipeline(ctx: Context, id: string, body: any) {
   }
 }
 
+/** Locks every administrator row, so changes to people and their teams happen one at a time. */
+const lockAdmins = (ctx: Context) =>
+  ctx.db.query('SELECT 1 FROM app_user u JOIN role r ON r.id = u.role_id WHERE r.is_admin ORDER BY u.id FOR UPDATE OF u');
+
 async function checkRoleAndTeam(ctx: Context, roleId: unknown, teamId: unknown) {
   if (!isId(roleId) || !(await ctx.db.query('SELECT 1 FROM role WHERE id = $1', [roleId])).rowCount) throw badRequest('Choose a role.');
-  if (teamId && (!isId(teamId) || !(await ctx.db.query('SELECT 1 FROM team WHERE id = $1', [teamId])).rowCount)) throw badRequest('Choose a team from the list.');
+  // The lock makes a removal of this team wait, or this wait for the removal, so nobody joins a team that is going.
+  if (teamId && (!isId(teamId) || !(await ctx.db.query('SELECT 1 FROM team WHERE id = $1 FOR KEY SHARE', [teamId])).rowCount)) throw badRequest('Choose a team from the list.');
 }
 
 export async function createUser(ctx: Context, body: any) {
@@ -135,8 +140,7 @@ export async function createUser(ctx: Context, body: any) {
 
 export async function updateUser(ctx: Context, id: string, body: any, from: Visitor) {
   requireAdmin(ctx);
-  // Locks every administrator row, so two administrators cannot remove each other at the same moment.
-  await ctx.db.query('SELECT 1 FROM app_user u JOIN role r ON r.id = u.role_id WHERE r.is_admin ORDER BY u.id FOR UPDATE OF u');
+  await lockAdmins(ctx); // So two administrators cannot remove each other at the same moment.
   const user = isId(id) && (await ctx.db.query('SELECT id, name, role_id, team_id, active FROM app_user WHERE id = $1 FOR UPDATE', [id])).rows[0];
   if (!user) throw notFound('That user');
   const roleId = body?.roleId ?? user.role_id;
@@ -183,6 +187,22 @@ export async function saveRole(ctx: Context, id: string | null, body: any) {
 export async function createTeam(ctx: Context, body: any) {
   requireAdmin(ctx);
   await unique('A team with that name already exists.', () => ctx.db.query('INSERT INTO team (name) VALUES ($1)', [required(body?.name, 'a team name')]));
+}
+
+export async function renameTeam(ctx: Context, id: string, body: any) {
+  requireAdmin(ctx);
+  const name = required(body?.name, 'a team name');
+  const saved = isId(id) && await unique('A team with that name already exists.', () => ctx.db.query('UPDATE team SET name = $2 WHERE id = $1', [id, name]));
+  if (!saved || !saved.rowCount) throw notFound('That team');
+}
+
+/** Its people stay, in no team. That can only narrow what they reach: without a team, a "team" permission covers their own records. */
+export async function removeTeam(ctx: Context, id: string) {
+  requireAdmin(ctx);
+  await lockAdmins(ctx);
+  if (!isId(id) || !(await ctx.db.query('SELECT 1 FROM team WHERE id = $1 FOR UPDATE', [id])).rowCount) throw notFound('That team');
+  await ctx.db.query('UPDATE app_user SET team_id = NULL WHERE team_id = $1', [id]);
+  await ctx.db.query('DELETE FROM team WHERE id = $1', [id]);
 }
 
 export async function updateAccount(ctx: Context, body: any) {

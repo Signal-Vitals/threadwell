@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, useParams } from 'react-router-dom';
 import qrcode from 'qrcode-generator';
 import { api, useData } from './api.ts';
-import { useMeta, useReloadMeta, type ObjectPermission, type Pipeline, type Property, type Role, type User } from './meta.tsx';
+import { useMeta, useReloadMeta, type ObjectPermission, type Pipeline, type Property, type Role, type Team, type User } from './meta.tsx';
 import { Dialog, Field, Loading, Notice, onSubmit, useAction } from './ui.tsx';
 
 const tabs = [['fields', 'Fields'], ['pipelines', 'Pipelines'], ['people', 'People'], ['roles', 'Roles'], ['account', 'Account'], ['sign-ins', 'Sign-ins']] as const;
@@ -164,8 +164,6 @@ function PipelineEditor({ pipeline }: { pipeline: Pipeline }) {
 function People() {
   const meta = useMeta();
   const [editing, setEditing] = useState<User | 'new' | null>(null);
-  const { busy, error, save } = useSave();
-  const [team, setTeam] = useState('');
   return (
     <>
       <section className="card">
@@ -181,14 +179,83 @@ function People() {
           ))}</tbody>
         </table>
       </section>
-      <form className="card inline-form" onSubmit={onSubmit(async () => { if (await save('POST', '/settings/teams', { name: team })) setTeam(''); })}>
-        <Field label="Teams" hint={meta.teams.length ? meta.teams.map((t) => t.name).join(', ') : 'Teams let a role see its teammates\u2019 records.'}>
-          {(id) => <input id={id} required placeholder="New team name" value={team} onChange={(e) => setTeam(e.target.value)} />}</Field>
+      <Teams />
+      {editing && <PersonDialog user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+const personName = (u: User) => `${u.name}${u.active ? '' : ' (inactive)'}`;
+
+function Teams() {
+  const meta = useMeta();
+  const [name, setName] = useState('');
+  const [editing, setEditing] = useState<Team | null>(null);
+  const [removing, setRemoving] = useState<Team | null>(null);
+  const { busy, error, save } = useSave();
+  return (
+    <section className="card">
+      <h2>Teams</h2>
+      {meta.teams.length > 0 && (
+        <table className="stack">
+          <thead><tr><th>Team</th><th>People</th><th /></tr></thead>
+          <tbody>{meta.teams.map((t) => (
+            <tr key={t.id}>
+              <th scope="row">{t.name}</th>
+              <td data-label="People">{meta.users.filter((u) => u.team_id === t.id).map(personName).join(', ') || <span className="muted">Nobody yet</span>}</td>
+              <td className="actions">
+                <button className="quiet" aria-label={`Edit team ${t.name}`} onClick={() => setEditing(t)}>Edit</button>
+                <button className="quiet" aria-label={`Remove team ${t.name}`} onClick={() => setRemoving(t)}>Remove</button>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      <form className="inline-form" onSubmit={onSubmit(async () => { if (await save('POST', '/settings/teams', { name })) setName(''); })}>
+        <Field label="Add a team" hint="Teams let a role see its teammates’ records. To put someone in a team, edit the person.">
+          {(id) => <input id={id} required maxLength={100} placeholder="New team name" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         <button disabled={busy}>Add team</button>
         {error && <Notice>{error.message}</Notice>}
       </form>
-      {editing && <PersonDialog user={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
-    </>
+      {editing && <TeamDialog team={editing} onClose={() => setEditing(null)} />}
+      {removing && <RemoveTeamDialog team={removing} onClose={() => setRemoving(null)} />}
+    </section>
+  );
+}
+
+function TeamDialog({ team, onClose }: { team: Team; onClose: () => void }) {
+  const [name, setName] = useState(team.name);
+  const { busy, error, save } = useSave();
+  return (
+    <Dialog title={`Edit ${team.name}`} onClose={onClose}>
+      <form onSubmit={onSubmit(async () => { if (await save('PATCH', `/settings/teams/${team.id}`, { name })) onClose(); })}>
+        <Field label="Name" hint="The people in it stay the same.">{(id) => <input id={id} autoFocus required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        {error && <Notice>{error.message}</Notice>}
+        <footer><button type="button" onClick={onClose}>Cancel</button><button className="primary" disabled={busy}>Save</button></footer>
+      </form>
+    </Dialog>
+  );
+}
+
+function RemoveTeamDialog({ team, onClose }: { team: Team; onClose: () => void }) {
+  const meta = useMeta();
+  const { busy, error, save } = useSave();
+  const people = meta.users.filter((u) => u.team_id === team.id);
+  // Only these people reach fewer records afterwards: their role says "Their team's" somewhere.
+  const losing = people.filter((u) => {
+    const role = meta.roles.find((r) => r.id === u.role_id);
+    return role && !role.is_admin && Object.values(role.permissions).some((p) => [p.view, p.edit, p.delete].includes('team'));
+  });
+  return (
+    <Dialog title={`Remove ${team.name}?`} onClose={onClose}>
+      <form onSubmit={onSubmit(async () => { if (await save('DELETE', `/settings/teams/${team.id}`, undefined)) onClose(); })}>
+        {people.length ? <p>No longer in a team after this: <strong>{people.map(personName).join(', ')}</strong>. Their sign-in and role stay the same.</p> : <p>Nobody is in this team.</p>}
+        {losing.length > 0 && <Notice>Some access will be lost: {losing.map(personName).join(', ')}. Wherever their role says “Their team’s” for seeing, editing or archiving, that will no longer include records their teammates own.</Notice>}
+        <p>No people or records are deleted. The team itself cannot be brought back, but you can add a new one.</p>
+        {error && <Notice>{error.message}</Notice>}
+        <footer><button type="button" onClick={onClose}>Cancel</button><button className="primary" disabled={busy}>Remove team</button></footer>
+      </form>
+    </Dialog>
   );
 }
 

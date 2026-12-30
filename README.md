@@ -2,7 +2,7 @@
 
 A small CRM you run yourself: contacts, companies and deals, linked together, with a full history of who changed what.
 
-**Status:** early version (0.4.1). **Licence: to be decided.** Until a `LICENSE` file is added, nobody else has permission to use, copy or share this code.
+**Status:** early version (0.4.2). **Licence: to be decided.** Until a `LICENSE` file is added, nobody else has permission to use, copy or share this code.
 
 ## Why Threadwell
 
@@ -27,7 +27,7 @@ Read as one instruction, it is also the job: thread well, and keep the line to e
 - A timeline on every record: notes, calls, emails you sent elsewhere, meetings, tasks, and every field change
 - CSV import that matches people by email and companies by domain, and CSV export
 - Two-step sign-in, limits on guessing, and a list of recent sign-ins for administrators
-- People, teams and roles, with separate see, edit and archive rights for each record type
+- People, teams you can rename and remove, and roles, with separate see, edit and archive rights for each record type
 
 ## What it does not do yet
 
@@ -43,7 +43,7 @@ docker compose logs app    # shows the setup code
 
 Open http://localhost:3000 and enter the setup code to create the administrator.
 
-**To put it on the internet, follow [docs/deploy.md](docs/deploy.md).**
+**To put it on the internet, follow [docs/deploy.md](docs/deploy.md), or [docs/deploy-shared.md](docs/deploy-shared.md) if the server already runs something else.**
 
 Docker finds your data by the name of the folder the app is in. Renaming the folder later makes the app start empty, as if new, until you change the name back.
 

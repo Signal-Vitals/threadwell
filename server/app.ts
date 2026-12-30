@@ -115,6 +115,8 @@ export async function buildApp(options: { logger?: boolean } = {}) {
   app.post('/api/settings/roles', handle((ctx, r) => settings.saveRole(ctx, null, r.body)));
   app.put('/api/settings/roles/:id', handle((ctx, r) => settings.saveRole(ctx, r.params.id, r.body)));
   app.post('/api/settings/teams', handle((ctx, r) => settings.createTeam(ctx, r.body)));
+  app.patch('/api/settings/teams/:id', handle((ctx, r) => settings.renameTeam(ctx, r.params.id, r.body)));
+  app.delete('/api/settings/teams/:id', handle((ctx, r) => settings.removeTeam(ctx, r.params.id)));
   app.put('/api/settings/account', handle((ctx, r) => settings.updateAccount(ctx, r.body)));
 
   const dist = fileURLToPath(new URL('../dist/', import.meta.url));

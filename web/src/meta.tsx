@@ -6,13 +6,14 @@ export type { ObjectPermission, Property, Value };
 export interface Stage { id: string; pipeline_id: string; name: string; probability: number; state: 'open' | 'won' | 'lost' }
 export interface Pipeline { id: string; object_type_id: string; name: string; stages: Stage[] }
 export interface TypeInfo { id: string; key: string; singular: string; plural: string; has_pipeline: boolean; properties: Property[] }
+export interface Team { id: string; name: string }
 export interface User { id: string; name: string; email: string; role_id: string; team_id: string | null; active: boolean; two_step?: boolean }
 export interface Role { id: string; name: string; is_admin: boolean; permissions: Record<string, ObjectPermission> }
 export interface LinkType { id: string; from_type_id: string; to_type_id: string; label: string; inverse_label: string; has_primary: boolean }
 export interface Meta {
   account: { id: string; name: string; currency: string };
   users: User[];
-  teams: { id: string; name: string }[];
+  teams: Team[];
   roles: Role[];
   linkTypes: LinkType[];
   types: TypeInfo[];
